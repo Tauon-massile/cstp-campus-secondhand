@@ -52,14 +52,29 @@ node -v; JAVA_HOME=$JAVA_HOME "$JAVA_HOME/bin/java" -version 2>&1 | head -1
 # ------------------------------------------------------- 2 MySQL 与账号口令
 log "2/9 启动 MySQL，调内存参数，建库建账号"
 mkdir -p "$ENV_DIR"
+
+# 口令与密钥：生成后立即落盘，避免中间步骤失败后口令只存在于已退出的进程里
+write_env() {
+  mkdir -p "$ENV_DIR"
+  cat > "$ENV_FILE" <<ENV
+SPRING_PROFILES_ACTIVE=prod
+DB_URL=jdbc:mysql://$DB_HOST:3306/$DB_NAME?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+DB_USERNAME=$DB_USER
+DB_PASSWORD=$DB_PASS
+JWT_SECRET=$JWT_SECRET
+ENV
+  chmod 600 "$ENV_FILE"
+}
+
 if [ -f "$ENV_FILE" ] && grep -q '^DB_PASSWORD=' "$ENV_FILE"; then
   DB_PASS="$(grep '^DB_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)"
   JWT_SECRET="$(grep '^JWT_SECRET=' "$ENV_FILE" | cut -d= -f2-)"
   log "检测到已有 $ENV_FILE，复用原口令（避免重复部署后连不上库）"
 else
-  DB_PASS="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)"
-  JWT_SECRET="$(openssl rand -base64 48 | tr -d '\n=')"
-  log "首次部署，已生成随机数据库口令与 JWT 密钥"
+  DB_PASS="$(openssl rand -hex 12)"
+  JWT_SECRET="$(openssl rand -hex 32)"
+  write_env
+  log "首次部署：已生成随机口令并立即写入 $ENV_FILE"
 fi
 
 cat > /etc/mysql/mysql.conf.d/cstp.cnf <<'CNF'
@@ -72,14 +87,25 @@ CNF
 systemctl enable --now mysql >/dev/null 2>&1 || service mysql start
 systemctl restart mysql
 
+# 等 MySQL 真正可连（刚装完偶尔需要几秒），避免下一步直接失败
+for _ in $(seq 1 30); do
+  mysqladmin ping -uroot --silent >/dev/null 2>&1 && break
+  sleep 1
+done
+
+# 同时建 localhost（走 socket）与 127.0.0.1（走 TCP）两个来源：
+# mysql 命令行不加 -h 时走 socket，身份是 @localhost；应用 JDBC 走 TCP，身份是 @127.0.0.1。
 mysql -uroot <<SQL
 CREATE DATABASE IF NOT EXISTS $DB_NAME DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASS';
 CREATE USER IF NOT EXISTS '$DB_USER'@'$DB_HOST' IDENTIFIED BY '$DB_PASS';
+ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASS';
 ALTER USER '$DB_USER'@'$DB_HOST' IDENTIFIED BY '$DB_PASS';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES ON $DB_NAME.* TO '$DB_USER'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES ON $DB_NAME.* TO '$DB_USER'@'$DB_HOST';
 FLUSH PRIVILEGES;
 SQL
-log "数据库 $DB_NAME 与账号 $DB_USER 就绪"
+log "数据库 $DB_NAME 与账号 $DB_USER（localhost / $DB_HOST 两路）就绪"
 
 # ------------------------------------------------------------- 3 拉取代码
 log "3/9 拉取代码到 $SRC"
@@ -91,11 +117,13 @@ fi
 
 # --------------------------------------------------------- 4 建表与演示数据
 log "4/9 导入表结构"
-TBL_CNT="$(mysql -N -B -u"$DB_USER" -p"$DB_PASS" -e \
+# 统一加 -h $DB_HOST 强制走 TCP，身份与 JDBC 一致（避免被当成 @localhost 而拒绝）
+MYSQL=(mysql -h"$DB_HOST" -u"$DB_USER" -p"$DB_PASS")
+TBL_CNT="$("${MYSQL[@]}" -N -B -e \
   "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_NAME'" 2>/dev/null || echo 0)"
 if [ "${TBL_CNT:-0}" -eq 0 ]; then
   for f in schema_m1 schema_m2 schema_m4 schema_m5 schema_m6 schema_m7; do
-    mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" < "$SRC/cstp-server/src/main/resources/db/$f.sql"
+    "${MYSQL[@]}" "$DB_NAME" < "$SRC/cstp-server/src/main/resources/db/$f.sql"
     echo "    导入 $f.sql"
   done
 else
@@ -103,7 +131,7 @@ else
 fi
 
 if [ "$IMPORT_SEED" = "1" ]; then
-  mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" < "$SRC/cstp-server/src/main/resources/db/seed_data.sql"
+  "${MYSQL[@]}" "$DB_NAME" < "$SRC/cstp-server/src/main/resources/db/seed_data.sql"
   log "演示基线数据已导入（可重复执行；正式运营请用 IMPORT_SEED=0 并清理演示账号）"
 fi
 
@@ -138,14 +166,8 @@ id cstp >/dev/null 2>&1 || useradd -r -s /sbin/nologin cstp
 mkdir -p "$DATA_DIR/avatar" "$DATA_DIR/goods"
 chown -R cstp:cstp "$DATA_DIR" "$APP_DIR"
 
-cat > "$ENV_FILE" <<ENV
-SPRING_PROFILES_ACTIVE=prod
-DB_URL=jdbc:mysql://$DB_HOST:3306/$DB_NAME?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
-DB_USERNAME=$DB_USER
-DB_PASSWORD=$DB_PASS
-JWT_SECRET=$JWT_SECRET
-ENV
-chmod 600 "$ENV_FILE"
+# 第 2 步已写入；此处重写一次做兜底，值相同不会改变口令
+write_env
 
 cat > /etc/systemd/system/cstp.service <<UNIT
 [Unit]

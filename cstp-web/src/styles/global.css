@@ -1,0 +1,58 @@
+:root {
+  --cstp-primary: #409eff;
+  --cstp-bg: #f3f6fb;
+  --cstp-text: #303133;
+  --cstp-text-sub: #909399;
+  --cstp-radius: 10px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--cstp-bg);
+  color: var(--cstp-text);
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+/* el-main 自带内边距统一交由页面容器控制，避免双重留白 */
+.el-main {
+  padding: 0;
+}
+
+/* 统一页面内容宽度与留白；width:100% 先拉满 flex 容器，再受 max-width 约束居中 */
+.page-container {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+/* 页面头部卡片与内容区间距 */
+.page-container > .el-card + .el-card,
+.page-container > .el-row + .el-card {
+  margin-top: 16px;
+}
+
+/* 卡片统一圆角与阴影基调 */
+.el-card {
+  border-radius: var(--cstp-radius);
+}
+
+/* 长文本省略 */
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

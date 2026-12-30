@@ -1,0 +1,40 @@
+server:
+  port: 8080
+
+spring:
+  profiles:
+    # 口令与密钥不写在本文件：真实值放在 application-local.yml（已加入 .gitignore，不入库）。
+    # 新克隆仓库请先把 application-example.yml 复制为 application-local.yml 并填写。
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 12MB
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/cstp?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+cstp:
+  # JWT（HS256 自研三段式）；密钥缺失按 5004 拒绝启动，故不在本文件给出默认值。
+  # 生产通过环境变量 JWT_SECRET 注入，本地写在 application-local.yml。
+  jwt:
+    secret: ${JWT_SECRET:}
+    expire-hours: 2
+  # 校园邮箱域名白名单（模拟认证，界面须明示），逗号分隔
+  auth:
+    email-domains: jxufe.edu.cn,stu.jxufe.edu.cn
+  upload:
+    data-dir: ${user.dir}/data
+    avatar-dir: ${user.dir}/data/avatar
+    goods-dir: ${user.dir}/data/goods
+
+logging:
+  level:
+    com.cstp: debug

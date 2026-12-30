@@ -1,0 +1,26 @@
+# 构建产物
+cstp-server/target/
+cstp-web/dist/
+
+# 依赖
+cstp-web/node_modules/
+
+# 本地配置：真实数据库口令与 JWT 密钥，严禁入库
+cstp-server/src/main/resources/application-local.yml
+application-local.yml
+
+# 运行期产物：上传图片与日志（由系统运行时生成，不入库）
+cstp-server/data/
+*.log
+logs/
+
+# IDE 与系统文件
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 本地临时
+*.tmp
+*.bak

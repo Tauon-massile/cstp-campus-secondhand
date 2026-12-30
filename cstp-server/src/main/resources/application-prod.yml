@@ -1,0 +1,18 @@
+# 生产环境配置（可入库：不含任何口令与密钥，敏感值走环境变量 DB_URL / DB_USERNAME / DB_PASSWORD / JWT_SECRET）
+logging:
+  level:
+    com.cstp: info
+    root: info
+
+server:
+  # 生产默认不暴露错误堆栈细节，统一由 GlobalExceptionHandler 转错误码
+  error:
+    include-stacktrace: never
+    include-message: never
+
+cstp:
+  upload:
+    # 上传目录固定到系统级路径，不随 jar 所在目录漂移；需对该目录有写权限
+    data-dir: /var/lib/cstp/data
+    avatar-dir: /var/lib/cstp/data/avatar
+    goods-dir: /var/lib/cstp/data/goods

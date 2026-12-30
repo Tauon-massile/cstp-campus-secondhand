@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>本地录屏</title>
+<style>
+  body { margin:0; font-family: system-ui, "Microsoft YaHei", sans-serif; background:#f4f5f7; color:#1f2329; }
+  .wrap { max-width: 720px; margin: 80px auto; text-align:center; }
+  h1 { font-size:22px; margin-bottom:12px; }
+  p { color:#646a73; font-size:14px; line-height:1.7; }
+  .btns { margin-top:28px; display:flex; gap:16px; justify-content:center; }
+  button { border:0; border-radius:8px; padding:12px 22px; font-size:15px; cursor:pointer; }
+  #start { background:#2563eb; color:#fff; }
+  #stop { background:#e5484d; color:#fff; }
+  #save { background:#1f2329; color:#fff; }
+  .status { margin-top:22px; font-size:15px; }
+  .timer { font-size:28px; font-variant-numeric:tabular-nums; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CSTP 本地录屏</h1>
+  <p>点击“开始录制”后，在弹出的窗口中选择“整个屏幕”并共享；
+    切换到平台页面完成演示，再回到本页点击“停止录制”，最后下载 webm。</p>
+  <div class="btns">
+    <button id="start">开始录制</button>
+    <button id="stop" disabled>停止录制</button>
+    <button id="save" disabled>下载视频</button>
+  </div>
+  <div class="status" id="status">就绪</div>
+  <div class="timer" id="timer">00:00</div>
+</div>
+<script>
+let stream, recorder, chunks = [], timer = null, startedAt = 0;
+const statusEl = document.getElementById('status');
+const timerEl = document.getElementById('timer');
+
+function pickMime() {
+  const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+}
+function fmt(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return m + ':' + s;
+}
+
+document.getElementById('start').onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 20, width: 1920, height: 1080 },
+      audio: false
+    });
+    chunks = [];
+    const opt = pickMime();
+    recorder = opt ? new MediaRecorder(stream, { mimeType: opt }) : new MediaRecorder(stream);
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      clearInterval(timer);
+      document.getElementById('stop').disabled = true;
+      document.getElementById('save').disabled = false;
+      statusEl.textContent = '录制结束，可下载';
+      stream.getTracks().forEach(t => t.stop());
+    };
+    recorder.start(200);
+    startedAt = Date.now();
+    timer = setInterval(() => { timerEl.textContent = fmt(Math.floor((Date.now() - startedAt) / 1000)); }, 250);
+    document.getElementById('stop').disabled = false;
+    statusEl.textContent = '录制中……';
+    stream.getVideoTracks()[0].onended = () => { if (recorder && recorder.state !== 'inactive') recorder.stop(); };
+  } catch (err) {
+    statusEl.textContent = '未授权或取消：' + err.message;
+  }
+};
+
+document.getElementById('stop').onclick = () => {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+};
+
+document.getElementById('save').onclick = () => {
+  if (!chunks.length) return;
+  const blob = new Blob(chunks, { type: 'video/webm' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'capture-' + Date.now() + '.webm';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+};
+</script>
+</body>
+</html>

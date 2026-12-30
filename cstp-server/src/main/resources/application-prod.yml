@@ -5,6 +5,8 @@ logging:
     root: info
 
 server:
+  # 只监听本机回环：外网只能经 Nginx 的 80 进来，避免绕过反代直连后端
+  address: 127.0.0.1
   # 生产默认不暴露错误堆栈细节，统一由 GlobalExceptionHandler 转错误码
   error:
     include-stacktrace: never
